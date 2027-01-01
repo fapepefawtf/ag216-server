@@ -1,0 +1,44 @@
+name: CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      AG216_REQUIRE_FULL_TESTS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends openssh-server gnupg shellcheck
+          sudo mkdir -p /run/sshd
+          command -v pwsh
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          echo "AG216_CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
+      - name: Static checks
+        run: |
+          for f in *.sh; do bash -n "$f"; done
+          node --check dashboard/ag216_web/app.js
+      - name: Test suite (no skips)
+        run: |
+          python - <<'PY'
+          import sys, unittest
+          suite = unittest.defaultTestLoader.discover("tests")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          sys.exit(0 if result.wasSuccessful() and not result.skipped else 1)
+          PY
+      - name: Release archives
+        run: |
+          python tools/build_release.py
+          python dist/ag216-dashboard.pyz --help

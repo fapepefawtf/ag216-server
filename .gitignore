@@ -1,0 +1,34 @@
+# Builds / test output
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+dist/
+*.pyz
+*.zip
+*.tar.gz
+*.gpg
+*.log
+*.sqlite*
+# Never commit credentials or runtime config
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pub
+*.p12
+*.pfx
+id_*
+ssh_host_*
+authorized_keys*
+known_hosts*
+config.json
+sshd_config
+tailscale-boot.log
+*.session
+ag216-backups/
+ag216-apps/
+.local/
+.config/
+.termux/

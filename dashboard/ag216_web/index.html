@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#131711">
+  <link rel="icon" href="/icon.png">
+  <link rel="apple-touch-icon" href="/icon.png">
+  <link rel="stylesheet" href="/app.css">
+  <script defer src="/app.js"></script>
+  <title>Домашний сервер · AG-216</title>
+</head>
+<body>
+  <a class="skip" href="#status">К статусу приставки</a>
+  <header class="masthead">
+    <div class="shell topbar">
+      <a class="identity" href="#status" aria-label="AG-216, к статусу">
+        <span class="mark" aria-hidden="true">&gt;_</span>
+        <span>AG-216</span>
+      </a>
+      <nav aria-label="Разделы панели">
+        <a href="#status">Статус</a>
+        <a href="#activity">Журнал</a>
+        <a href="#notes">Заметки</a>
+        <a href="#backups">Копии</a>
+        <a href="#laptop">Ноутбук</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section id="status" aria-labelledby="page-title" class="overview">
+      <div class="intro">
+        <div>
+          <h1 id="page-title">Домашний сервер</h1>
+          <p class="subdued" id="uptime">Время работы уточняется</p>
+        </div>
+        <div class="overview-actions">
+          <span class="network" id="network" role="status">Проверяю интернет</span>
+          <button type="button" class="button secondary" id="refresh">Обновить</button>
+        </div>
+      </div>
+      <p class="error notice" id="load-error" role="alert" hidden></p>
+      <div class="metrics" aria-label="Показатели приставки">
+        <article class="metric">
+          <h2>Процессор</h2>
+          <p class="reading" id="cpu">—</p>
+          <progress id="cpu-bar" max="100" aria-label="Загрузка процессора" hidden></progress>
+          <p class="subdued">Текущая нагрузка</p>
+        </article>
+        <article class="metric">
+          <h2>Память</h2>
+          <p class="reading" id="memory">—</p>
+          <progress id="memory-bar" max="100" aria-label="Свободно оперативной памяти" hidden></progress>
+          <p class="subdued" id="memory-caption">Свободная RAM</p>
+        </article>
+        <article class="metric">
+          <h2>Накопитель</h2>
+          <p class="reading" id="disk">—</p>
+          <progress id="disk-bar" max="100" aria-label="Свободно на накопителе" hidden></progress>
+          <p class="subdued" id="disk-caption">Свободное место</p>
+        </article>
+        <article class="metric thermal">
+          <h2>Температура</h2>
+          <p class="reading" id="temperature">—</p>
+          <p class="subdued" id="temperature-caption">CPU</p>
+          <ul id="sensors" class="sensors" role="list" aria-label="Датчики температуры"></ul>
+        </article>
+      </div>
+      <p class="sample subdued" id="sample-time">Ожидаю первый замер</p>
+    </section>
+
+    <div class="sections">
+      <section id="activity" class="panel activity" aria-labelledby="activity-title">
+        <div class="section-head">
+          <h2 id="activity-title">Журнал связи</h2>
+          <span id="last-check" class="subdued"></span>
+        </div>
+        <p id="events-empty" class="empty">Ожидаю первую проверку интернета</p>
+        <ol id="events" class="events" role="list"></ol>
+      </section>
+
+      <section id="notes" class="panel notes" aria-labelledby="notes-title">
+        <div class="section-head">
+          <h2 id="notes-title">Ссылки и заметки</h2>
+        </div>
+        <form id="note-form">
+          <label for="note-title">Название</label>
+          <input id="note-title" name="title" maxlength="100" required placeholder="Например, инструкция по серверу">
+          <label for="note-url">Ссылка <span class="optional">необязательно</span></label>
+          <input id="note-url" name="url" type="url" maxlength="1500" placeholder="https://…" autocomplete="url" autocapitalize="off">
+          <label for="note-body">Заметка <span class="optional">необязательно</span></label>
+          <textarea id="note-body" name="body" maxlength="2000" rows="2"></textarea>
+          <div class="form-actions">
+            <button type="submit" class="button primary">Сохранить</button>
+            <p class="feedback" id="note-feedback" role="status"></p>
+          </div>
+        </form>
+        <p id="notes-empty" class="empty" hidden>Записей пока нет.</p>
+        <ul id="note-list" class="entries" role="list"></ul>
+      </section>
+
+      <section id="backups" class="panel backups" aria-labelledby="backups-title">
+        <div class="section-head">
+          <h2 id="backups-title">Резервные копии</h2>
+        </div>
+        <p id="backups-empty" class="empty" hidden>Готовых архивов пока нет. Они появятся после запуска <code>backup.sh</code>.</p>
+        <ul id="backup-list" class="entries" role="list"></ul>
+      </section>
+
+      <section id="laptop" class="panel laptop" aria-labelledby="laptop-title">
+        <div class="section-head">
+          <h2 id="laptop-title">Ноутбук</h2>
+          <span id="wake-state" class="subdued"></span>
+        </div>
+        <p id="wake-details" class="subdued">Проверяю настройку Wake-on-LAN.</p>
+        <button id="wake-button" type="button" class="button secondary" disabled>Разбудить ноутбук</button>
+        <p id="wake-feedback" class="feedback" role="status"></p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
