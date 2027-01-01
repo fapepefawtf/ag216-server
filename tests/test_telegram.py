@@ -94,7 +94,7 @@ class TelegramBotTests(unittest.TestCase):
             for handler in list(logger.handlers):
                 logger.removeHandler(handler)
                 handler.close()
-        self.assertEqual(sent, [(101, "AG-216 на связи."), (101, expected)])
+        self.assertEqual(sent, [(101, "Android TV Server на связи."), (101, expected)])
         self.assertEqual((self.root / "offset").read_text(), "8")
         self.assertNotIn(self.token, (self.root / "bot.log").read_text())
 

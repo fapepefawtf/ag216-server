@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Личный Telegram-бот для AG-216. Настройка выполняется в терминале приставки."""
+"""Личный Telegram-бот Android TV Server. Настройка выполняется в терминале приставки."""
 
 import argparse
 import fcntl
@@ -147,7 +147,7 @@ def status_text():
         "Android ", "CPU", "RAM", "Filesystem ", "/dev/", "Температура",
         "SSH ", "Автозапуск SSH", "Супервизор SSH",
     ))]
-    return "Aceline AG-216\n\n" + "\n".join(values)[:3500]
+    return "Android TV Server\n\n" + "\n".join(values)[:3500]
 
 
 def response_for(text):
@@ -157,7 +157,7 @@ def response_for(text):
     if command == "/status":
         return status_text()
     if command == "/ping":
-        return "AG-216 на связи."
+        return "Android TV Server на связи."
     if command in ("/start", "/help"):
         return HELP
     return None
@@ -199,7 +199,7 @@ def run():
 
 def setup():
     if not STATUS_SCRIPT.is_file() or not (PREFIX / "bin/runsv").is_file():
-        raise LocalError("Сначала установи сервер AG-216 в Termux.")
+        raise LocalError("Сначала установите Android TV Server в Termux.")
     if CONFIG.exists():
         raise LocalError("Бот уже настроен. Для запуска используй команду start.")
     if not os.isatty(0):

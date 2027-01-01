@@ -88,7 +88,7 @@ class DashboardServer(ThreadingHTTPServer):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "AG216"
+    server_version = "AndroidTVServer"
 
     def log_request(self, *args):
         return
@@ -133,7 +133,7 @@ class Handler(BaseHTTPRequestHandler):
             return True
         self.reply(
             "Введи логин и пароль панели.".encode(), "text/plain; charset=utf-8", 401,
-            (("WWW-Authenticate", 'Basic realm="AG216", charset="UTF-8"'),),
+            (("WWW-Authenticate", 'Basic realm="Android TV Server", charset="UTF-8"'),),
         )
         return False
 

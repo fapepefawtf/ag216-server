@@ -1,4 +1,4 @@
-"""Установка и управление панелью на приставке AG-216."""
+"""Установка и управление панелью Android TV Server."""
 
 import argparse
 import fcntl
@@ -46,7 +46,7 @@ def manage(action):
 
 def setup():
     if not (state.SERVER_APP / "status.sh").is_file() or not (state.PREFIX / "bin/runsv").is_file():
-        raise ValueError("Сначала установи сервер AG-216 в Termux.")
+        raise ValueError("Сначала установите Android TV Server в Termux.")
     address = state.vpn_ip()
     state.initialize()
     fresh_password = None

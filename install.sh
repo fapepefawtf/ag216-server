@@ -5,6 +5,7 @@ source "$SOURCE_DIR/common.sh"
 
 usage() {
     cat <<'HELP'
+Проверка без изменений: bash install.sh --check [--debian]
 Установка: bash install.sh --tailscale-ip 100.x.y.z
 Сменить адрес: bash install.sh --tailscale-ip 100.x.y.z
 Добавить публичный ключ: bash install.sh --add-key /путь/к/ключу.pub
@@ -13,23 +14,77 @@ usage() {
 HELP
 }
 
+require_supported_platform() {
+    local sdk=$1 abi=$2
+    [[ $sdk =~ ^[1-9][0-9]{0,5}$ ]] || die 'Не удалось определить уровень API Android.'
+    (( sdk >= 26 )) || die 'Требуется Android 8 (API 26) или новее.'
+    case $abi in
+        arm|aarch64|i686|x86_64) ;;
+        *) die 'Требуется нативный ABI Termux arm, aarch64, i686 или x86_64.' ;;
+    esac
+}
+
+report_memory() {
+    local total available
+    if read -r total available < <(awk '
+        $1 == "MemTotal:" && $2 ~ /^[0-9]+$/ {total=$2}
+        $1 == "MemAvailable:" && $2 ~ /^[0-9]+$/ {available=$2}
+        END {if (total > 0) print total, (available == "" ? "unknown" : available)}
+    ' /proc/meminfo 2>/dev/null); then
+        printf 'RAM всего: %s КиБ.\n' "$total"
+        if [[ $available == unknown ]]; then
+            printf 'Доступная RAM: прошивка не предоставила MemAvailable.\n'
+        else
+            printf 'Доступная RAM: %s КиБ.\n' "$available"
+        fi
+        # 2 GB = 2,000,000,000 bytes, rounded up to KiB.
+        if (( total < 1953125 )); then
+            printf 'Предупреждение: рекомендуется не менее 2 ГБ RAM; ограничьте фоновые приложения.\n' >&2
+        fi
+    else
+        printf 'RAM: прошивка не предоставила данные из /proc/meminfo.\n'
+    fi
+}
+
 case ${1:-} in
     -h|--help|'') usage; exit 0 ;;
+    --check)
+        [[ $# == 1 || ( $# == 2 && $2 == --debian ) ]] ||
+            die 'Использование: bash install.sh --check [--debian].'
+        ;;
     --tailscale-ip|--add-key|--wake-lock) [[ $# == 2 ]] || die 'Нужен один аргумент.' ;;
     --key-only) [[ $# == 1 ]] || die 'Лишние аргументы.' ;;
     *) usage >&2; exit 2 ;;
 esac
 require_termux
 
+if [[ $1 == --check || $1 == --tailscale-ip ]]; then
+    sdk=$(/system/bin/getprop ro.build.version.sdk) || sdk=
+    abi=$(dpkg --print-architecture) || abi=
+fi
+
+if [[ $1 == --check ]]; then
+    free=$(available_kib) || free=
+    printf 'Android API: %s\nABI Termux: %s\nСвободное место: %s КиБ.\n' \
+        "${sdk:-не определён}" "${abi:-не определён}" "${free:-не определено}"
+    report_memory
+    require_supported_platform "$sdk" "$abi"
+    if [[ ${2:-} == --debian ]]; then
+        require_free_space "$free" "$DEBIAN_SPACE_KIB" 'Debian'
+    else
+        require_free_space "$free" "$BASE_SPACE_KIB" 'базовой установки'
+    fi
+    printf 'Локальная проверка пройдена. Tailscale и автозапуск проверьте на устройстве.\n'
+    exit 0
+fi
+
 if [[ $1 == --tailscale-ip ]]; then
     valid_ip "$2" || die 'Скопируйте IPv4 самой приставки из приложения Tailscale.'
-    sdk=$(/system/bin/getprop ro.build.version.sdk)
-    [[ $sdk =~ ^[0-9]+$ ]] || die 'Не удалось определить уровень API Android.'
-    (( sdk >= 26 )) || die 'Для этой схемы требуется Android 8 или новее.'
-    case $(dpkg --print-architecture) in
-        aarch64|arm) ;;
-        *) die 'Этот профиль предназначен для ARM в Termux.' ;;
-    esac
+    require_supported_platform "$sdk" "$abi"
+    if [[ ! -f $STATE/installed ]]; then
+        free=$(available_kib) || free=
+        require_free_space "$free" "$BASE_SPACE_KIB" 'базовой установки'
+    fi
     # flock входит в util-linux. Начальная блокировка не требует новых пакетов:
     # pkg/dpkg самостоятельно блокируют пакетные операции.
     if ! command -v flock >/dev/null; then
@@ -44,10 +99,6 @@ case $1 in
     --tailscale-ip)
         ip=$2
         if [[ ! -f $STATE/installed ]]; then
-            free=$(available_kib)
-            [[ $free =~ ^[0-9]+$ ]] || die 'Не удалось определить свободное место.'
-            (( free >= 1048576 )) ||
-                die 'Освободите минимум 1 ГиБ во внутреннем хранилище.'
             pkg update
             pkg upgrade -y
             pkg install -y openssh python python-pip git runit util-linux gnupg tar gzip

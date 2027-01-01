@@ -41,15 +41,22 @@ class TermuxScripts(unittest.TestCase):
                         PATH=f"{self.bin}{os.pathsep}{os.defpath}")
         for path in ROOT.glob("*.sh"):
             content = path.read_text().replace("/system/bin/getprop", "getprop")
+            content = content.replace("/proc/meminfo", shlex.quote(str(self.root / "meminfo")))
             if path.name == "common.sh":
-                content += "\nrequire_termux() { :; }\navailable_kib() { printf '4000000\\n'; }\n"
+                content += "\nrequire_termux() { :; }\n"
             (self.source / path.name).write_text(content)
+        (self.root / "meminfo").write_text("MemTotal: 2600000 kB\nMemAvailable: 1050000 kB\n")
         for command in ("sh", "bash", "sleep"):
             (self.bin / command).symlink_to(shutil.which(command))
-        self.command("getprop", "echo 29")
+        self.command("getprop", 'test "$1" = ro.build.version.sdk && printf "%s\\n" "${FIXTURE_API-29}"')
+        self.command("df", '''
+            test "$*" = "-Pk -- $HOME"
+            printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n'
+            printf 'fixture 8000000 1000 %s 1%% /data\n' "${FIXTURE_SPACE-4000000}"
+        ''')
         self.command("pkg", 'printf "%s\\n" "$*" >> "$HOME/mock-packages"')
         self.command("dpkg", '''
-            if [ "$1" = --print-architecture ]; then echo arm; exit; fi
+            if [ "$1" = --print-architecture ]; then printf '%s\\n' "${FIXTURE_ABI-arm}"; exit; fi
             exec /usr/bin/dpkg "$@"
         ''')
         self.command("dpkg-query", '''
@@ -89,6 +96,100 @@ class TermuxScripts(unittest.TestCase):
         for path in ROOT.glob("*.sh"):
             with self.subTest(script=path.name):
                 subprocess.run(["bash", "-n", str(path)], check=True, capture_output=True)
+
+    def test_check_and_install_on_each_supported_abi(self):
+        self.env.update(FIXTURE_API="26", FIXTURE_SPACE="1048576")
+        for abi in ("arm", "aarch64", "i686", "x86_64"):
+            with self.subTest(abi=abi):
+                self.env["FIXTURE_ABI"] = abi
+                before = set(self.home.rglob("*"))
+                report = self.invoke("install.sh", "--check")
+                self.assertIn("Android API: 26", report.stdout)
+                self.assertIn(f"ABI Termux: {abi}\n", report.stdout)
+                self.assertIn("Доступная RAM: 1050000 КиБ.", report.stdout)
+                self.assertEqual(set(self.home.rglob("*")), before)
+                self.initialize()
+
+    def test_check_and_install_reject_old_android(self):
+        self.env["FIXTURE_API"] = "25"
+        for args in (("--check",), ("--tailscale-ip", VPN_IP)):
+            result = self.invoke("install.sh", *args, ok=False)
+            self.assertIn("Android 8 (API 26)", result.stderr)
+        self.assertEqual(list(self.home.iterdir()), [])
+
+    def test_check_and_install_reject_unknown_platform(self):
+        for variables in ({"FIXTURE_API": ""}, {"FIXTURE_ABI": "arm64-v8a"}):
+            with self.subTest(variables=variables):
+                self.env.update(variables)
+                for args in (("--check",), ("--tailscale-ip", VPN_IP)):
+                    self.invoke("install.sh", *args, ok=False)
+                for key in variables:
+                    self.env.pop(key)
+        self.assertEqual(list(self.home.iterdir()), [])
+
+    def test_check_and_install_reject_low_or_unknown_space(self):
+        for free in ("1048575", "unknown"):
+            with self.subTest(free=free):
+                self.env["FIXTURE_SPACE"] = free
+                for args in (("--check",), ("--tailscale-ip", VPN_IP)):
+                    report = self.invoke("install.sh", *args, ok=False)
+                    self.assertIn("минимум 1 ГиБ" if free.isdecimal() else "Не удалось определить",
+                                  report.stderr)
+        self.assertEqual(list(self.home.iterdir()), [])
+
+    def test_debian_check_and_install_enforce_two_gib(self):
+        self.env["FIXTURE_SPACE"] = "2097151"
+        self.invoke("install.sh", "--check")
+        report = self.invoke("install.sh", "--check", "--debian", ok=False)
+        self.assertIn("минимум 2 ГиБ", report.stderr)
+        self.assertEqual(list(self.home.iterdir()), [])
+        self.initialize()
+        packages = (self.home / "mock-packages").read_bytes()
+        report = self.invoke("setup-debian.sh", ok=False)
+        self.assertIn("минимум 2 ГиБ", report.stderr)
+        self.assertEqual((self.home / "mock-packages").read_bytes(), packages)
+        self.env["FIXTURE_SPACE"] = "2097152"
+        self.invoke("install.sh", "--check", "--debian")
+
+    def test_check_warns_on_low_ram_and_tolerates_missing_meminfo(self):
+        memory = self.root / "meminfo"
+        memory.write_text("MemTotal: 960000 kB\nMemAvailable: 0 kB\n")
+        self.env["FIXTURE_SPACE"] = "2097152"
+        for args in (("--check",), ("--check", "--debian")):
+            result = self.invoke("install.sh", *args)
+            self.assertIn("рекомендуется не менее 2 ГБ RAM", result.stderr)
+            self.assertIn("Доступная RAM: 0 КиБ.", result.stdout)
+        memory.write_text("MemTotal: 2600000 kB\n")
+        self.assertIn("не предоставила MemAvailable", self.invoke("install.sh", "--check").stdout)
+        memory.unlink()
+        self.assertIn("не предоставила данные", self.invoke("install.sh", "--check").stdout)
+        self.assertEqual(list(self.home.iterdir()), [])
+
+    def test_upgrade_preserves_keys_settings_and_app_data(self):
+        self.initialize()
+        self.invoke("install.sh", "--add-key", self.public_key())
+        dashboard = self.home / ".local/state/ag216-dashboard"
+        dashboard.mkdir()
+        notes = dashboard / "dashboard.sqlite3"
+        notes.write_bytes(b"fixture database")
+        dashboard_config = dashboard / "config.json"
+        dashboard_config.write_text("{}\n")
+        application = self.home / "ag216-apps" / "fixture.txt"
+        application.write_text("fixture data\n")
+        host_key = self.cfg / "ssh_host_ed25519_key"
+        ssh_config = self.cfg / "sshd_config"
+        paths = (self.keys, host_key, host_key.with_suffix(".pub"), ssh_config, notes, dashboard_config, application)
+        previous = {path: path.read_bytes() for path in paths}
+        # A reinstall from extracted sources refreshes scripts without requiring 1 GiB again.
+        self.env["FIXTURE_SPACE"] = "1000000"
+        old_script = self.app / "status.sh"
+        old_script.write_text("# Old version\n")
+        package_log = (self.home / "mock-packages").read_bytes()
+        self.initialize()
+        self.assertEqual({path: path.read_bytes() for path in paths}, previous)
+        self.assertEqual(old_script.read_bytes(), (self.source / "status.sh").read_bytes())
+        self.assertEqual((self.home / "mock-packages").read_bytes(), package_log)
+        self.assertTrue((self.service / "down").is_file())
 
     def test_install_replay_and_key_only_gate(self):
         self.invoke("install.sh", "--tailscale-ip", "192.0.2.17", ok=False)
@@ -250,14 +351,19 @@ class TermuxScripts(unittest.TestCase):
             if os.environ.get("AG216_REQUIRE_FULL_TESTS") == "1":
                 self.fail("gpg-agent is required")
             self.skipTest("gpg-agent unavailable")
-        probe = subprocess.run([agent, "--daemon", "--verbose"], env=self.env,
-                               capture_output=True, text=True, timeout=10)
+        agent_log = self.root / "gpg-agent.log"
+        # The daemon can inherit stdout and stderr. Regular files let run()
+        # return when the launching process exits, without waiting for pipe EOF.
+        with agent_log.open("wb") as stream:
+            probe = subprocess.run([agent, "--daemon", "--verbose"], env=self.env,
+                                   stdout=stream, stderr=subprocess.STDOUT, timeout=10)
         if probe.returncode:
+            detail = agent_log.read_text(errors="replace")
             if os.environ.get("AG216_REQUIRE_FULL_TESTS") == "1":
-                self.fail(probe.stderr)
-            if "Operation not permitted" in probe.stderr or "Permission denied" in probe.stderr:
+                self.fail(detail)
+            if "Operation not permitted" in detail or "Permission denied" in detail:
                 self.skipTest("environment prohibits GnuPG agent socket")
-            self.fail(probe.stderr)
+            self.fail(detail)
         self.command("tty", "echo /dev/null")
         self.command("gpg", f'''
             exec {shlex.quote(shutil.which("gpg"))} --batch --yes --pinentry-mode loopback \\

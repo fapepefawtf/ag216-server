@@ -11,6 +11,7 @@ TOP = {
     "connect.ps1", "install.sh", "setup-debian.sh", "setup-tailscale-boot.sh",
     "start.sh", "status.sh", "stop.sh", "telegram-status-bot.py", "uninstall.sh",
     "update.sh", "tools/build_release.py", ".github/workflows/ci.yml",
+    ".github/ISSUE_TEMPLATE/device-compatibility.md",
 }
 SUB = {
     "dashboard/__main__.py", "dashboard/server.py", "dashboard/state.py",
@@ -31,7 +32,7 @@ def verified_path(relative):
 def build():
     paths = [verified_path(name) for name in sorted(TOP | SUB)]
     DIST.mkdir(exist_ok=True)
-    source = DIST / "AG-216-source.zip"
+    source = DIST / "Android-TV-Server-source.zip"
     with ZipFile(source, "w", compression=ZIP_DEFLATED) as archive:
         for path in paths:
             archive.write(path, "ag216-server/" + path.relative_to(ROOT).as_posix())

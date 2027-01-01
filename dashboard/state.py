@@ -1,4 +1,4 @@
-"""Данные, метрики и сетевые проверки панели AG-216."""
+"""Данные, метрики и сетевые проверки панели Android TV Server."""
 
 import contextlib
 import ipaddress

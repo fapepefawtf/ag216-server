@@ -16,6 +16,8 @@ HOST_KEY="$CFG/ssh_host_ed25519_key"
 APPS="$HOME/ag216-apps"
 PORT=8022
 DEBIAN=ag216-debian
+BASE_SPACE_KIB=1048576
+DEBIAN_SPACE_KIB=2097152
 
 die() { printf 'Ошибка: %s\n' "$*" >&2; exit 1; }
 
@@ -149,7 +151,14 @@ stop_service() {
     fi
 }
 
-available_kib() { df -Pk "$HOME" | awk 'NR == 2 {print $4}'; }
+available_kib() { LC_ALL=C df -Pk -- "$HOME" | awk 'NR == 2 {print $4}'; }
+
+require_free_space() {
+    local free=$1 minimum=$2 component=$3
+    [[ $free =~ ^[0-9]{1,14}$ ]] || die 'Не удалось определить свободное место.'
+    (( 10#$free >= minimum )) ||
+        die "Для $component освободите минимум $((minimum / 1048576)) ГиБ во внутреннем хранилище."
+}
 
 # Identify our hook (including the first release), never overwrite unrelated code on uninstall.
 managed_vpn_hook() {

@@ -9,10 +9,8 @@ require_setup
 base="$PREFIX/var/lib/proot-distro"
 image=debian:bookworm
 if [[ ! -d $base/containers/$DEBIAN/rootfs && ! -d $base/installed-rootfs/$DEBIAN ]]; then
-    free=$(available_kib)
-    [[ $free =~ ^[0-9]+$ ]] || die 'Не удалось определить свободное место.'
-    (( free >= 2097152 )) ||
-        die 'Для Debian освободите минимум 2 ГиБ во внутреннем хранилище.'
+    free=$(available_kib) || free=
+    require_free_space "$free" "$DEBIAN_SPACE_KIB" 'Debian'
     if ! command -v proot-distro >/dev/null; then
         pkg update
         pkg install -y proot-distro

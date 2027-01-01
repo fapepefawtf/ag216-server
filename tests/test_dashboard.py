@@ -185,13 +185,15 @@ class DashboardTests(unittest.TestCase):
                 page = context.new_page()
                 page.on("pageerror", lambda exc: problems.append(str(exc)))
                 page.goto(self.base, wait_until="networkidle")
+                self.assertEqual(page.title(), "Android TV Server")
                 page.get_by_text("Интернет доступен", exact=True).first.wait_for()
                 for width in (320, 390, 768, 1024, 1440):
                     page.set_viewport_size({"width": width, "height": 900})
                     self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width)
                 page.get_by_role("link", name="К статусу приставки").focus()
                 page.keyboard.press("Tab")
-                self.assertEqual(page.evaluate("document.activeElement.getAttribute('aria-label')"), "AG-216, к статусу")
+                self.assertEqual(page.evaluate("document.activeElement.getAttribute('aria-label')"),
+                                 "Android TV Server, к статусу")
                 page.get_by_label("Название").fill("Тестовая заметка")
                 page.get_by_label("Заметка").fill("Проверка сохранения")
                 page.get_by_role("button", name="Сохранить").click()
